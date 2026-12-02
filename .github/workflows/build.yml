@@ -2,20 +2,30 @@ name: Build IPA
 on: [workflow_dispatch]
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Select newest Xcode
+        run: |
+          ls /Applications | grep Xcode
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          xcodebuild -version
+          swift --version
       - run: npm install
       - run: npx expo prebuild --platform ios
       - name: Build
         run: |
+          set -o pipefail
           cd ios
           xcodebuild -workspace ytmusic.xcworkspace -scheme ytmusic \
             -configuration Release -sdk iphoneos -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee ../xcodebuild.log
+      - name: Show errors
+        if: failure()
+        run: grep -n -B2 -A4 "error:" xcodebuild.log | head -n 60
       - name: Package IPA
         run: |
           mkdir Payload
